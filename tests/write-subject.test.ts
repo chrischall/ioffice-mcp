@@ -1,9 +1,14 @@
 // readWriteSubject: what a destructive write's preview shows about its target
 // (chrischall/fleet-audit#1031).
 import { describe, it, expect, vi } from 'vitest';
+import type { IOfficeClient } from '../src/client.js';
 import { readWriteSubject, subjectSummary } from '../src/tools/_confirm.js';
 
-const read = (record: unknown) => readWriteSubject({ request: vi.fn(async () => record) }, '/x/1');
+const read = (record: unknown) =>
+  readWriteSubject(
+    { request: vi.fn(async () => record) as unknown as IOfficeClient['request'] },
+    '/x/1',
+  );
 
 describe('readWriteSubject', () => {
   it('keeps identifying scalars and the name of a nested object, and drops the rest', async () => {

@@ -1,17 +1,5 @@
-import { defineConfig } from 'vitest/config';
+import { defineFleetConfig } from '@chrischall/mcp-utils/test/vitest';
 
-export default defineConfig({
-  test: {
-    coverage: {
-      provider: 'v8',
-      include: ['src/**/*.ts'],
-      exclude: ['src/index.ts'], // stdio entry point — not unit-testable
-      thresholds: {
-        lines: 100,
-        functions: 100,
-        branches: 100,
-        statements: 100,
-      },
-    },
-  },
-});
+// 100% v8 coverage over src/**/*.ts minus the stdio entry src/index.ts, and the
+// fleet excludes (.claude/** worktrees among them).
+export default defineFleetConfig({ coverage100: true });
