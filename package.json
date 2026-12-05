@@ -16,7 +16,7 @@
   "files": [
     "dist",
     ".claude-plugin",
-    "skills/",
+    "skills",
     ".mcp.json",
     "server.json",
     "mint.yaml"

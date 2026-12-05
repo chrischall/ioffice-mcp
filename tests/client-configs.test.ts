@@ -19,6 +19,8 @@ const ENV_VARS = ['IOFFICE_HOST', 'IOFFICE_TOKEN', 'IOFFICE_USERNAME', 'IOFFICE_
 const CONFIGS: Record<string, { command: string; args: string[]; env: Record<string, string> }> = {
   '.claude-plugin/plugin.json': readJson('.claude-plugin/plugin.json').mcpServers.ioffice,
   '.mcp.json': readJson('.mcp.json').mcpServers.ioffice,
+  '.claude-plugin/marketplace.json': readJson('.claude-plugin/marketplace.json').plugins[0]
+    .mcpServers.ioffice,
 };
 
 describe.each(Object.entries(CONFIGS))('%s', (_file, server) => {
