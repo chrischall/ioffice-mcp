@@ -14,7 +14,9 @@
 import { describe, it, expect } from 'vitest';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { versionSyncTest } from '@chrischall/mcp-utils/test';
+import { VERSION } from '../src/version.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -25,5 +27,10 @@ describe('version sync', () => {
       pkgPath: join(ROOT, 'package.json'),
     });
     expect(mismatches, mismatches.join('\n')).toEqual([]);
+  });
+
+  it("the version the server reports is package.json's", () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
+    expect(VERSION).toBe(pkg.version);
   });
 });

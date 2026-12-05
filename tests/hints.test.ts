@@ -1,9 +1,13 @@
 // `_meta.mint` context-group hints (mcp-host context groups, Phase 2a sweep).
 // Asserted against the SERVED tool list, so a tool registered without a hint
 // fails here rather than silently leaving its group.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { createTestHarness, parseToolResult } from '@chrischall/mcp-utils/test';
+import {
+  createTestHarness,
+  parseToolResult,
+  restoreEnvAfterEach,
+} from '@chrischall/mcp-utils/test';
 import type { IOfficeClient } from '../src/client.js';
 import { registerBuildingTools } from '../src/tools/buildings.js';
 import { registerFloorTools } from '../src/tools/floors.js';
@@ -159,7 +163,7 @@ describe('_meta.mint hints', () => {
 });
 
 type Envelope = { untrusted_content: boolean; note: string; data: string[] };
-const LINE = /^.+ — (\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?|no date) — .+$/;
+const LINE = /^.+ — (\d{4}-\d{2}-\d{2}|no date) — .+$/;
 
 async function brief(tool: string, payload: unknown, args: Record<string, unknown> = {}) {
   const { h, client } = await harness(async () => payload);
@@ -172,6 +176,11 @@ async function brief(tool: string, payload: unknown, args: Record<string, unknow
 }
 
 describe('view "brief" on the canonical reads', () => {
+  restoreEnvAfterEach(['MCP_USER_TZ']);
+  beforeEach(() => {
+    process.env.MCP_USER_TZ = 'UTC';
+  });
+
   it('reservations: one line per item inside the untrusted envelope', async () => {
     const { env } = await brief('io_list_reservations', [
       { id: 1, name: 'Team sync', startDate: '2026-11-05T14:00:00Z', status: 'confirmed' },
@@ -181,8 +190,8 @@ describe('view "brief" on the canonical reads', () => {
     expect(env.untrusted_content).toBe(true);
     expect(env.note).toMatch(/third parties/);
     expect(env.data).toEqual([
-      'Team sync — 2026-11-05T14:00:00Z — confirmed',
-      'Desk 4B — 2025-11-05T15:00:00.000Z — checked in',
+      'Team sync — 2026-11-05 — confirmed',
+      'Desk 4B — 2025-11-05 — checked in',
       'Reservation 3 — no date — no status',
     ]);
     for (const l of env.data) {
