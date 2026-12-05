@@ -1,63 +1,22 @@
 // `_meta.mint` context-group hints (mcp-host context groups, Phase 2a sweep).
 // Asserted against the SERVED tool list, so a tool registered without a hint
-// fails here rather than silently leaving its group.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/server';
+// fails here rather than silently leaving its group. The contract rules
+// (vocabulary, keys, aliases, subject/when naming real arguments, canonical
+// only on read-only read intents, one canonical per intent, a hint on every
+// tool but the healthcheck) are the mcp-utils test kit's; this file keeps the
+// repo's own decisions: the intent table and the canonical reads.
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import {
   createTestHarness,
+  expectMintHintContract,
+  listRegisteredTools,
+  mintHintReport,
   parseToolResult,
   restoreEnvAfterEach,
+  type ListedTool,
 } from '@chrischall/mcp-utils/test';
 import type { IOfficeClient } from '../src/client.js';
-import { registerBuildingTools } from '../src/tools/buildings.js';
-import { registerFloorTools } from '../src/tools/floors.js';
-import { registerSpaceTools } from '../src/tools/spaces.js';
-import { registerUserTools } from '../src/tools/users.js';
-import { registerReservationTools } from '../src/tools/reservations.js';
-import { registerVisitorTools } from '../src/tools/visitors.js';
-import { registerMaintenanceTools } from '../src/tools/maintenance.js';
-import { registerMailTools } from '../src/tools/mail.js';
-import { registerMoveTools } from '../src/tools/moves.js';
-import { registerHealthcheckTools } from '../src/tools/health.js';
-
-type Listed = {
-  name: string;
-  annotations?: { readOnlyHint?: boolean };
-  inputSchema: { properties?: Record<string, any> };
-  _meta?: { mint?: Record<string, any> };
-};
-
-const DOMAINS = ['school', 'home', 'work', 'family', 'health', 'money', 'travel', 'food'];
-const INTENTS = [
-  'whats-new',
-  'whats-due',
-  'whats-on',
-  'lookup',
-  'turn-on-off',
-  'send',
-  'change',
-  'other',
-];
-const KEYS = ['domain', 'intent', 'canonical', 'subject', 'when', 'aliases'];
-
-function registerAll(client: IOfficeClient) {
-  return (server: McpServer): void => {
-    for (const register of [
-      registerBuildingTools,
-      registerFloorTools,
-      registerSpaceTools,
-      registerUserTools,
-      registerReservationTools,
-      registerVisitorTools,
-      registerMaintenanceTools,
-      registerMailTools,
-      registerMoveTools,
-      registerHealthcheckTools,
-    ]) {
-      register(server, client);
-    }
-  };
-}
+import { registerAll } from './_registry.js';
 
 async function harness(request: (...args: unknown[]) => unknown = async () => undefined) {
   const client = { request: vi.fn(request) } as unknown as IOfficeClient;
@@ -65,100 +24,65 @@ async function harness(request: (...args: unknown[]) => unknown = async () => un
   return { h, client };
 }
 
-async function served(): Promise<Listed[]> {
-  const { h } = await harness();
-  try {
-    return (await h.client.listTools()).tools as Listed[];
-  } finally {
-    await h.close();
-  }
-}
+const OPTS = { prefix: 'io', domain: 'work' } as const;
+
+let tools: ListedTool[];
+beforeAll(async () => {
+  tools = await listRegisteredTools(
+    registerAll({ request: async () => undefined } as unknown as IOfficeClient),
+  );
+});
+
+const mint = (name: string) =>
+  (tools.find((t) => t.name === name)?._meta as { mint?: Record<string, unknown> } | undefined)
+    ?.mint;
 
 describe('_meta.mint hints', () => {
-  it('every served tool except the healthcheck carries domain "work" and a valid intent', async () => {
-    const tools = await served();
+  it('meet the context-groups contract, every one in domain "work"', () => {
     expect(tools.length).toBe(53);
-    for (const t of tools) {
-      if (t.name.endsWith('_healthcheck')) continue; // registered by mcp-utils, which takes no _meta
-      const m = t._meta?.mint;
-      expect(m, t.name).toBeDefined();
-      expect(
-        Object.keys(m!).every((k) => KEYS.includes(k)),
-        t.name,
-      ).toBe(true);
-      expect(DOMAINS).toContain(m!.domain);
-      expect(m!.domain, t.name).toBe('work');
-      expect(INTENTS, t.name).toContain(m!.intent);
+    expectMintHintContract(tools, OPTS);
+  });
+
+  it('declare the intents the plan chose: reads look up, writes change', () => {
+    const { byIntent } = mintHintReport(tools, OPTS);
+    const hinted = tools.filter((t) => t.name !== 'io_healthcheck');
+    const reads = hinted.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name);
+    const writes = hinted.filter((t) => t.annotations?.readOnlyHint !== true).map((t) => t.name);
+    const timed = ['io_list_reservations', 'io_list_visitors', 'io_list_mail'];
+    expect(byIntent['whats-on']?.sort()).toEqual(['io_list_reservations', 'io_list_visitors']);
+    expect(byIntent['whats-new']).toEqual(['io_list_mail']);
+    expect(byIntent.lookup?.sort()).toEqual(reads.filter((n) => !timed.includes(n)).sort());
+    expect(byIntent.change?.sort()).toEqual(writes.sort());
+    expect(Object.keys(byIntent).sort()).toEqual(['change', 'lookup', 'whats-new', 'whats-on']);
+  });
+
+  it('marks exactly the two canonical reads, each taking view "brief"', () => {
+    const { canonical } = mintHintReport(tools, OPTS);
+    expect([...canonical].sort()).toEqual(['io_list_mail', 'io_list_reservations']);
+    for (const name of canonical) {
+      const view = tools.find((t) => t.name === name)?.inputSchema?.properties?.view as
+        { enum?: string[] } | undefined;
+      expect(view?.enum, name).toContain('brief');
     }
   });
 
-  it('aliases are at most 8 lowercase words of at most 40 chars', async () => {
-    for (const t of await served()) {
-      const aliases = t._meta?.mint?.aliases as string[] | undefined;
-      if (!aliases) continue;
-      expect(aliases.length, t.name).toBeLessThanOrEqual(8);
-      for (const a of aliases) {
-        expect(a.length, t.name).toBeLessThanOrEqual(40);
-        expect(a, t.name).toBe(a.toLowerCase());
-      }
-    }
+  it('no tool claims a subject: iOffice has no bounded set of the person’s own subjects to list', () => {
+    for (const t of tools) expect(mint(t.name)?.subject, t.name).toBeUndefined();
   });
 
-  it('a subject or a when names arguments the tool takes', async () => {
-    for (const t of await served()) {
-      const m = t._meta?.mint;
-      if (!m) continue;
-      const props = t.inputSchema.properties ?? {};
-      if (m.subject) expect(props, t.name).toHaveProperty(m.subject);
-      if (m.when) {
-        expect(props, t.name).toHaveProperty(m.when.start);
-        expect(props, t.name).toHaveProperty(m.when.end);
-      }
-    }
-  });
-
-  it('canonical only on read-only whats-new/due/on tools, at most one per intent, each taking view "brief"', async () => {
-    const tools = await served();
-    const canonical = tools.filter((t) => t._meta?.mint?.canonical === true);
-    const seen = new Set<string>();
-    for (const t of canonical) {
-      const intent = t._meta!.mint!.intent;
-      expect(['whats-new', 'whats-due', 'whats-on'], t.name).toContain(intent);
-      expect(t.annotations?.readOnlyHint, t.name).toBe(true);
-      expect(seen.has(intent), `${t.name}: second canonical ${intent}`).toBe(false);
-      seen.add(intent);
-      expect(t.inputSchema.properties?.view?.enum, t.name).toContain('brief');
-    }
-    expect(canonical.map((t) => t.name).sort()).toEqual(['io_list_mail', 'io_list_reservations']);
-  });
-
-  it('no tool claims a subject: iOffice has no bounded set of the person’s own subjects to list', async () => {
-    for (const t of await served()) expect(t._meta?.mint?.subject, t.name).toBeUndefined();
-  });
-
-  it('writes are never canonical and carry a write intent', async () => {
-    for (const t of await served()) {
-      if (t.annotations?.readOnlyHint !== false) continue;
-      expect(t._meta?.mint?.canonical, t.name).toBeUndefined();
-      expect(['change', 'send', 'turn-on-off', 'other'], t.name).toContain(t._meta?.mint?.intent);
-    }
-  });
-
-  it('names the canonical reads as the plan chose them', async () => {
-    const tools = await served();
-    const meta = (n: string) => tools.find((t) => t.name === n)?._meta?.mint;
-    expect(meta('io_list_reservations')).toMatchObject({
+  it('names the canonical reads as the plan chose them', () => {
+    expect(mint('io_list_reservations')).toMatchObject({
       intent: 'whats-on',
       canonical: true,
       when: { start: 'startDate', end: 'endDate' },
     });
-    expect(meta('io_list_mail')).toMatchObject({
+    expect(mint('io_list_mail')).toMatchObject({
       intent: 'whats-new',
       canonical: true,
       when: { start: 'startDate', end: 'endDate' },
     });
-    expect(meta('io_list_visitors')).toMatchObject({ intent: 'whats-on' });
-    expect(meta('io_list_visitors')?.canonical).toBeUndefined();
+    expect(mint('io_list_visitors')).toMatchObject({ intent: 'whats-on' });
+    expect(mint('io_list_visitors')?.canonical).toBeUndefined();
   });
 });
 

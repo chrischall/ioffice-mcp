@@ -4,36 +4,16 @@
 // prompted for all writes alike and the irreversible ones got no extra weight;
 // no tool set openWorldHint or idempotentHint.
 import { describe, it, expect } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/server';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { annotationProblems, listRegisteredTools } from '@chrischall/mcp-utils/test';
 import type { IOfficeClient } from '../src/client.js';
-import { registerBuildingTools } from '../src/tools/buildings.js';
-import { registerFloorTools } from '../src/tools/floors.js';
-import { registerSpaceTools } from '../src/tools/spaces.js';
-import { registerUserTools } from '../src/tools/users.js';
-import { registerReservationTools } from '../src/tools/reservations.js';
-import { registerVisitorTools } from '../src/tools/visitors.js';
-import { registerMaintenanceTools } from '../src/tools/maintenance.js';
-import { registerMailTools } from '../src/tools/mail.js';
-import { registerMoveTools } from '../src/tools/moves.js';
+import { REGISTRARS } from './_registry.js';
 
 const mockClient = { request: async () => undefined } as unknown as IOfficeClient;
 
-function registerAll(server: McpServer): void {
-  for (const register of [
-    registerBuildingTools,
-    registerFloorTools,
-    registerSpaceTools,
-    registerUserTools,
-    registerReservationTools,
-    registerVisitorTools,
-    registerMaintenanceTools,
-    registerMailTools,
-    registerMoveTools,
-  ]) {
-    register(server, mockClient);
-  }
-}
+/** Every registrar but the healthcheck, whose annotations mcp-utils owns. */
+const registrars = REGISTRARS.filter((r) => r.name !== 'registerHealthcheckTools').map(
+  (register) => (server: Parameters<typeof register>[0]) => register(server, mockClient),
+);
 
 const READ = { readOnlyHint: true, openWorldHint: true };
 /** Adds a record that a delete/cancel tool in this set can take back. */
@@ -123,16 +103,20 @@ Object.assign(EXPECTED, {
 });
 
 describe('tool annotations', () => {
-  it('cover every registered tool', async () => {
-    const h = await createTestHarness(registerAll);
-    try {
-      const { tools } = await h.client.listTools();
-      expect(tools.map((t) => t.name).sort()).toEqual(Object.keys(EXPECTED).sort());
-      for (const t of tools) {
-        expect({ tool: t.name, ...t.annotations }).toEqual({ tool: t.name, ...EXPECTED[t.name] });
-      }
-    } finally {
-      await h.close();
+  it('meet the fleet annotation rules, healthcheck included', async () => {
+    const all = await listRegisteredTools(
+      REGISTRARS.map(
+        (register) => (server: Parameters<typeof register>[0]) => register(server, mockClient),
+      ),
+    );
+    expect(annotationProblems(all)).toEqual([]);
+  });
+
+  it('cover every registered tool with the set this repo chose for it', async () => {
+    const tools = await listRegisteredTools(registrars);
+    expect(tools.map((t) => t.name).sort()).toEqual(Object.keys(EXPECTED).sort());
+    for (const t of tools) {
+      expect({ tool: t.name, ...t.annotations }).toEqual({ tool: t.name, ...EXPECTED[t.name] });
     }
   });
 });

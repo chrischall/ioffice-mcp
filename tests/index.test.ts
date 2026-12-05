@@ -1,38 +1,23 @@
 import { describe, it, expect, vi } from 'vitest';
-import { McpServer } from '@modelcontextprotocol/server';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { createTestHarness, listRegisteredTools } from '@chrischall/mcp-utils/test';
 import type { IOfficeClient } from '../src/client.js';
 import { registerBuildingTools } from '../src/tools/buildings.js';
-import { registerFloorTools } from '../src/tools/floors.js';
-import { registerSpaceTools } from '../src/tools/spaces.js';
-import { registerUserTools } from '../src/tools/users.js';
-import { registerReservationTools } from '../src/tools/reservations.js';
-import { registerVisitorTools } from '../src/tools/visitors.js';
-import { registerMaintenanceTools } from '../src/tools/maintenance.js';
-import { registerMailTools } from '../src/tools/mail.js';
-import { registerMoveTools } from '../src/tools/moves.js';
+import { REGISTRARS } from './_registry.js';
 
 const mockClient = { request: vi.fn() } as unknown as IOfficeClient;
 
-function createServerWithAllTools(): McpServer {
-  const server = new McpServer({ name: 'test', version: '0.0.0' });
-  registerBuildingTools(server, mockClient);
-  registerFloorTools(server, mockClient);
-  registerSpaceTools(server, mockClient);
-  registerUserTools(server, mockClient);
-  registerReservationTools(server, mockClient);
-  registerVisitorTools(server, mockClient);
-  registerMaintenanceTools(server, mockClient);
-  registerMailTools(server, mockClient);
-  registerMoveTools(server, mockClient);
-  return server;
-}
+/** The 52 functional tools — every registrar but the healthcheck. */
+const listFunctionalTools = () =>
+  listRegisteredTools(
+    REGISTRARS.filter((r) => r.name !== 'registerHealthcheckTools').map(
+      (register) => (server: Parameters<typeof register>[0]) => register(server, mockClient),
+    ),
+  );
 
 describe('tool registry', () => {
-  it('registers all 52 tools without error', () => {
+  it('registers all 52 tools without error', async () => {
     // If any tool name collides or registration fails, this will throw
-    const server = createServerWithAllTools();
-    expect(server).toBeDefined();
+    expect(await listFunctionalTools()).toHaveLength(52);
   });
 
   it('publishes create-building inputs through SDK v2 tools/list', async () => {
@@ -53,9 +38,8 @@ describe('tool registry', () => {
     }
   });
 
-  it('includes all expected tool names', () => {
-    const server = createServerWithAllTools();
-    const names = Object.keys((server as any)._registeredTools);
+  it('includes all expected tool names', async () => {
+    const names = (await listFunctionalTools()).map((t) => t.name);
 
     const expected = [
       // buildings
