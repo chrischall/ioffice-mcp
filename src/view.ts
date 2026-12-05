@@ -1,12 +1,12 @@
 import {
-  minifiedResult,
   resolveView,
   stripMediaUrls,
-  untrustedEnvelope,
+  untrustedResult,
   UNTRUSTED_CONTENT_RULE,
   viewParam,
   type View,
 } from '@chrischall/mcp-utils';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 
 /**
  * The rungs this server honours (`@chrischall/mcp-utils`' `view` vocabulary;
@@ -57,15 +57,12 @@ export const viewArg = (): ReturnType<typeof viewParam> => viewParam(IO_VIEWS, {
  * Only ever called from a READ tool. A write's response is a receipt — an id,
  * a status — with nothing to strip and everything to keep.
  */
-export function viewResponse(
-  view: string | undefined,
-  data: unknown,
-): ReturnType<typeof minifiedResult> {
+export function viewResponse(view: string | undefined, data: unknown): CallToolResult {
   const rung: View = resolveView(view, IO_VIEWS);
   // One block, fence FIRST (mcp-utils' untrusted envelope): the markers are
   // read before any third-party text, cannot be overwritten by an upstream
   // `note`/`untrusted_content` key, and survive clients that render only
   // content[0] (fleet-audit#1274).
   const payload = rung === 'compact' ? stripMediaUrls(data) : data;
-  return minifiedResult(untrustedEnvelope(payload, { note: UNTRUSTED_NOTE }));
+  return untrustedResult(payload, { note: UNTRUSTED_NOTE });
 }

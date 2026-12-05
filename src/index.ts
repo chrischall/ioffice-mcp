@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { runMcp } from '@chrischall/mcp-utils';
 import { IOfficeClient } from './client.js';
+import { VERSION } from './version.js';
 import { registerBuildingTools } from './tools/buildings.js';
 import { registerFloorTools } from './tools/floors.js';
 import { registerSpaceTools } from './tools/spaces.js';
@@ -19,7 +20,7 @@ const client = new IOfficeClient();
 
 await runMcp({
   name: 'ioffice',
-  version: '3.3.0', // x-release-please-version
+  version: VERSION,
   deps: client,
   tools: [
     registerBuildingTools,
@@ -34,5 +35,5 @@ await runMcp({
     registerHealthcheckTools,
   ],
   banner:
-    '[ioffice-mcp] This project was developed and is maintained by AI (Claude Sonnet 4.6). Use at your own discretion.',
+    '[ioffice-mcp] This project was developed and is maintained by AI (Claude). Use at your own discretion.',
 });
