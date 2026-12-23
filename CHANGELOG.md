@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.3.2](https://github.com/chrischall/ioffice-mcp/compare/v3.3.1...v3.3.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#233](https://github.com/chrischall/ioffice-mcp/issues/233)) ([6652b91](https://github.com/chrischall/ioffice-mcp/commit/6652b91725d5bd23cea67bfc1fb74c48a4936cea))
+* **deps:** bump the MCP SDK to 2.6.0 ([#235](https://github.com/chrischall/ioffice-mcp/issues/235)) ([466aba8](https://github.com/chrischall/ioffice-mcp/commit/466aba88ca40cce1b6d928b63a3498a52c883cbd))
+
 ## [3.3.1](https://github.com/chrischall/ioffice-mcp/compare/v3.3.0...v3.3.1) (2026-12-20)
 
 
